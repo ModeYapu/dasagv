@@ -218,8 +218,92 @@ class WorkspaceRepository(
         }
     }
 
+    suspend fun getMemoryFile(filename: String): GitFile? {
+        return gitDao.getFileByFilename(filename)
+    }
+
+    suspend fun saveMemoryFile(filename: String, content: String) {
+        val existing = gitDao.getFileByFilename(filename)
+        val file = existing?.copy(
+            content = content,
+            isCommitted = false,
+            isStaged = false,
+            lastModified = System.currentTimeMillis()
+        ) ?: GitFile(
+            filename = filename,
+            content = content,
+            isCommitted = false,
+            isStaged = false,
+            lastModified = System.currentTimeMillis()
+        )
+        gitDao.insertFile(file)
+    }
+
+    suspend fun ensureMemoryFilesExist() {
+        val prefFilename = "user_preferences.md"
+        val projFilename = "project_highlights.md"
+        
+        if (gitDao.getFileByFilename(prefFilename) == null) {
+            gitDao.insertFile(
+                GitFile(
+                    filename = prefFilename,
+                    content = """
+                        # User Coding Preferences & Behaviors
+
+                        ### 👤 Profile & Emphases
+                        - **Programming Language**: Strict Kotlin, Kotlin Multiplatform (KMP), Swift (iOS), and TypeScript.
+                        - **Preferred UI Framework**: Jetpack Compose (Material Design 3 with bold visual layouts and robust edge-to-edge).
+                        - **Architecture Philosophy**: Clean Architecture, structured MVVM, reactivity via StateFlow/Flow streams.
+                        - **Code Craftsmanship**: Zero-tolerance for unhandled exceptions, beautiful transitional/asymmetrical margins, clean accessibility headers, and meaningful ContentDescriptions.
+
+                        ### ⚙️ Interactive Behaviors
+                        - Prefers step-by-step logic tracing (CoT) before major refactorings.
+                        - Fast execution with high visual feedback ripples and rich status indicators.
+                    """.trimIndent()
+                )
+            )
+        }
+        
+        if (gitDao.getFileByFilename(projFilename) == null) {
+            gitDao.insertFile(
+                GitFile(
+                    filename = projFilename,
+                    content = """
+                        # Global Projects & Session Highlights
+
+                        ### 📁 Active Sandbox Projects
+                        - **KMP Multi-Agent Sandbox Workstation (Current)**:
+                          - UI layer built with Jetpack Compose featuring multi-agent panel selectors, interactive performance dashboards, and collaborative delegation flows.
+                          - Data workspace utilizes SQLite / Room databases tracking Git files, SHA commits, and conversational threads.
+
+                        ### 📌 Dialogue Milestones
+                        - **Multi-Session Migration**: Created a fully synchronized concurrent Multi-agent/threads chat model.
+                        - **Skills Market Integration**: Configured modular on-demand sandbox utility cards that dynamic-inject rule profiles.
+                    """.trimIndent()
+                )
+            )
+        }
+    }
+
+    suspend fun getSystemInstructionWithMemory(baseInstruction: String): String {
+        val userPrefFile = gitDao.getFileByFilename("user_preferences.md")
+        val projectHighlightsFile = gitDao.getFileByFilename("project_highlights.md")
+
+        val memoryInstructions = StringBuilder(baseInstruction)
+        
+        if (userPrefFile != null && userPrefFile.content.isNotBlank()) {
+            memoryInstructions.append("\n\n--- [COGNITIVE LONG-TERM MEMORY: USER PREFERENCES, BEHAVIORS & EMPHASES] ---\n")
+            memoryInstructions.append(userPrefFile.content)
+        }
+        if (projectHighlightsFile != null && projectHighlightsFile.content.isNotBlank()) {
+            memoryInstructions.append("\n\n--- [COGNITIVE LONG-TERM MEMORY: GLOBAL PROJECTS & CORE TRACKS] ---\n")
+            memoryInstructions.append(projectHighlightsFile.content)
+        }
+        return memoryInstructions.toString()
+    }
+
     /**
-     * Proxy to Gemini API or local simulation core.
+     * Proxy to Gemini API or local simulation core with Short-Term memory (up to 20 bubbles context window).
      */
     suspend fun getAiResponse(
         prompt: String,
@@ -228,15 +312,15 @@ class WorkspaceRepository(
         modelProvider: String = "Gemini",
         deepseekApiKey: String = "",
         deepseekBaseUrl: String = "https://api.deepseek.com/v1/",
-        deepseekModel: String = "deepseek-chat",
+        deepseekModel: String = "deepseek-v4-flash",
         temperature: Float = 0.4f,
         maxTokens: Int = 2048
     ): String {
-        // Collect existing history safely
+        // Collect existing history safely - increase context window up to 20 for short term memory
         val historyBubbles = getChatBubblesForSession(sessionId).first()
         val apiHistory = historyBubbles
             .filter { it.role == "user" || it.role == "model" }
-            .takeLast(10) // Limit context windows
+            .takeLast(20) 
             .map { bubble ->
                 GeminiContent(
                     parts = listOf(GeminiPart(text = bubble.text)),

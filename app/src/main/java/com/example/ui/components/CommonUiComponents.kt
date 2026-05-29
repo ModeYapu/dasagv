@@ -9,6 +9,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -50,9 +54,13 @@ val CodeString = Color(0xFF16A34A)      // Green syntax color for light strings
 val CodeNumber = Color(0xFFCA8A04)      // Amber syntax color for numbers
 val LightPanel = Color(0xFFE2E8F0)      // Border lines
 
+fun t(isChinese: Boolean, en: String, zh: String): String = if (isChinese) zh else en
+
 @Composable
 fun TerminalHeader(
     activeTabName: String,
+    isChinese: Boolean,
+    onToggleLanguage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -92,7 +100,7 @@ fun TerminalHeader(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "KMP Agent",
+                            text = t(isChinese, "KMP Workstation", "KMP 智能工作站"),
                             color = Color(0xFF0F172A),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
@@ -104,7 +112,7 @@ fun TerminalHeader(
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "DEEPSEEK-V4 ACTIVE",
+                                text = t(isChinese, "DEEPSEEK ACTIVE", "DEEPSEEK 引擎已启用"),
                                 color = Color(0xFF4F46E5),
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
@@ -114,30 +122,59 @@ fun TerminalHeader(
                     }
                 }
 
-                // Breathing status dot
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .background(Color.White, CircleShape)
-                        .border(1.dp, LightPanel, CircleShape),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val infiniteTransition = rememberInfiniteTransition(label = "pulse_green")
-                    val alpha by infiniteTransition.animateFloat(
-                        initialValue = 0.4f,
-                        targetValue = 1f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(1000),
-                            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-                        ),
-                        label = "pulse_alpha"
-                    )
+                    // Dynamic Language Toggle Button
+                    Row(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .background(Color(0xFFEEF2FF), RoundedCornerShape(8.dp))
+                            .clickable { onToggleLanguage() }
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info, 
+                            contentDescription = "Language",
+                            tint = Color(0xFF4F46E5),
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = if (isChinese) "English" else "中文版",
+                            color = Color(0xFF4F46E5),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    // Breathing status dot
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
-                            .alpha(alpha)
-                            .background(Color(0xFF22C55E), CircleShape)
-                    )
+                            .size(32.dp)
+                            .background(Color.White, CircleShape)
+                            .border(1.dp, LightPanel, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val infiniteTransition = rememberInfiniteTransition(label = "pulse_green")
+                        val alpha by infiniteTransition.animateFloat(
+                            initialValue = 0.4f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(1000),
+                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                            ),
+                            label = "pulse_alpha"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .alpha(alpha)
+                                .background(Color(0xFF22C55E), CircleShape)
+                        )
+                    }
                 }
             }
 
@@ -166,7 +203,7 @@ fun TerminalHeader(
                     )
                 }
                 Text(
-                    text = "STATUS: WORKSTATION SYNCED",
+                    text = t(isChinese, "STATUS: WORKSTATION SYNCED", "当前状态：多端系统同步正常"),
                     color = Color(0xFF10B981),
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,

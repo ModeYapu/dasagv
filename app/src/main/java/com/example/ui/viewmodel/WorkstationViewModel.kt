@@ -74,7 +74,7 @@ class WorkstationViewModel(application: Application) : AndroidViewModel(applicat
     var modelProvider by mutableStateOf(prefs.getString("model_provider", "Gemini") ?: "Gemini")
     var deepseekApiKey by mutableStateOf(prefs.getString("deepseek_api_key", "") ?: "")
     var deepseekBaseUrl by mutableStateOf(prefs.getString("deepseek_base_url", "https://api.deepseek.com/v1/") ?: "https://api.deepseek.com/v1/")
-    var deepseekModel by mutableStateOf(prefs.getString("deepseek_model", "deepseek-chat") ?: "deepseek-chat")
+    var deepseekModel by mutableStateOf(prefs.getString("deepseek_model", "deepseek-v4-flash") ?: "deepseek-v4-flash")
     var modelTemperature by mutableStateOf(prefs.getFloat("model_temperature", 0.4f))
     var modelMaxTokens by mutableStateOf(prefs.getInt("model_max_tokens", 2048))
 
@@ -106,6 +106,14 @@ class WorkstationViewModel(application: Application) : AndroidViewModel(applicat
 
     // UI Navigation State
     var activeTab by mutableStateOf("CHAT") // "CHAT", "GIT", "MCP", "PERFORMANCE", "SETTINGS"
+
+    // Language switcher properties (EN / ZH support)
+    var isChinese by mutableStateOf(prefs.getBoolean("is_chinese", false))
+
+    fun toggleLanguage() {
+        isChinese = !isChinese
+        prefs.edit().putBoolean("is_chinese", isChinese).apply()
+    }
 
     // Primary Sandbox State Fields
     val gitFiles: StateFlow<List<GitFile>> = repository.allGitFiles.stateIn(
@@ -290,11 +298,22 @@ class WorkstationViewModel(application: Application) : AndroidViewModel(applicat
     // Installed Skill IDs tracked in SharedPreferences
     var installedSkills by mutableStateOf(setOf("mcp_kmp_compiler", "jetpack_compose_beautifier"))
 
+    // --- Memory Vault States ---
+    var shortTermSynopsis by mutableStateOf("No active session synopsis recorded. Click 'Sync & Reflect Memory' to generate.")
+    var isReflectingMemory by mutableStateOf(false)
+
     init {
         // Read saved skills from prefs
         val savedInstalled = prefs.getStringSet("installed_skills_set", null)
         if (savedInstalled != null) {
             installedSkills = savedInstalled
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.ensureMemoryFilesExist()
+        }
+        shortTermSynopsis = prefs.getString("short_term_synopsis_$activeSessionId", "") ?: ""
+        if (shortTermSynopsis.isBlank()) {
+            shortTermSynopsis = "No active session synopsis recorded. Click 'Sync & Reflect Memory' to generate."
         }
     }
 
@@ -307,6 +326,10 @@ class WorkstationViewModel(application: Application) : AndroidViewModel(applicat
     fun selectSession(sessionId: Long) {
         activeSessionId = sessionId
         observeChatForActiveSession()
+        shortTermSynopsis = prefs.getString("short_term_synopsis_$sessionId", "") ?: ""
+        if (shortTermSynopsis.isBlank()) {
+            shortTermSynopsis = "No active session synopsis recorded. Click 'Sync & Reflect Memory' to generate."
+        }
     }
 
     private fun observeChatForActiveSession() {
@@ -667,17 +690,19 @@ class WorkstationViewModel(application: Application) : AndroidViewModel(applicat
             val subagent = availableSubAgents.find { it.id == (currentSession?.selectedSubAgentId ?: "orchestrator") }
             val activeAgentInstructions = subagent?.roleInstructions ?: "You are a professional Android and Kotlin software coordinator."
 
-            val systemInstruction = """
+            val baseSystemInstruction = """
                 $activeAgentInstructions
                 
                 Maintain logical structures and formatting. Use clear visual designs.
                 ${skillPromptsBuilder.toString()}
             """.trimIndent()
 
+            val systemInstructionWithMemory = repository.getSystemInstructionWithMemory(baseSystemInstruction)
+
             // Execute response
             val responseText = repository.getAiResponse(
                 prompt = prompt,
-                systemInstruction = systemInstruction,
+                systemInstruction = systemInstructionWithMemory,
                 sessionId = activeSessionId,
                 modelProvider = modelProvider,
                 deepseekApiKey = deepseekApiKey,
@@ -706,6 +731,152 @@ class WorkstationViewModel(application: Application) : AndroidViewModel(applicat
     fun clearChat() {
         viewModelScope.launch {
             repository.clearChatForSession(activeSessionId)
+        }
+    }
+
+    fun generateShortTermSynopsis() {
+        if (isReflectingMemory) return
+        isReflectingMemory = true
+        
+        viewModelScope.launch {
+            try {
+                val history = repository.getChatBubblesForSession(activeSessionId).first()
+                val textLogs = history.filter { it.role == "user" || it.role == "model" }
+                    .takeLast(20)
+                    .joinToString("\n") { "${it.role.uppercase()}: ${it.text}" }
+
+                if (textLogs.isBlank()) {
+                    shortTermSynopsis = "Dialogue history is currently empty. Send a few prompts first to compile a short-term memory synopsis!"
+                    isReflectingMemory = false
+                    return@launch
+                }
+
+                val prompt = """
+                    You are the 'Memory Synopsis Engine'. Review the following recent multi-agent dialogue history of our active workstation thread (up to last 20 messages representing active working memory):
+                    
+                    $textLogs
+                    
+                    Synthesize a concise, high-level, paragraph-long technical summary (100-200 words) of current active accomplishments, outstanding issues, and code changes discussed. Keep it professional and technical in tone.
+                """.trimIndent()
+
+                val response = repository.getAiResponse(
+                    prompt = prompt,
+                    systemInstruction = "You are a specialized short-term cognitive synopsis manager. Write a technical, condensed paragraph summary.",
+                    sessionId = activeSessionId,
+                    modelProvider = modelProvider,
+                    deepseekApiKey = deepseekApiKey,
+                    deepseekBaseUrl = deepseekBaseUrl,
+                    deepseekModel = deepseekModel,
+                    temperature = 0.3f,
+                    maxTokens = 512
+                )
+
+                if (response.isNotBlank() && !response.startsWith("Error")) {
+                    shortTermSynopsis = response.trim()
+                    prefs.edit().putString("short_term_synopsis_$activeSessionId", shortTermSynopsis).apply()
+                } else {
+                    shortTermSynopsis = "Could not generate synopsis. Please ensure Gemini API keys are fully configured."
+                }
+            } catch (e: Exception) {
+                shortTermSynopsis = "Memory Reflex Error: ${e.localizedMessage}"
+            } finally {
+                isReflectingMemory = false
+            }
+        }
+    }
+
+    fun reflectMemoryFromThread() {
+        if (isReflectingMemory) return
+        isReflectingMemory = true
+
+        viewModelScope.launch {
+            try {
+                val history = repository.getChatBubblesForSession(activeSessionId).first()
+                val textLogs = history.filter { it.role == "user" || it.role == "model" }
+                    .takeLast(20)
+                    .joinToString("\n") { "${it.role.uppercase()}: ${it.text}" }
+
+                if (textLogs.isBlank()) {
+                    logGitConsole("Memory Reflection aborted: current chat stream is empty.")
+                    isReflectingMemory = false
+                    return@launch
+                }
+
+                logGitConsole("Reading long-term memory templates from SQLite filesystem...")
+                val userPrefFile = repository.getMemoryFile("user_preferences.md")
+                val projectHighlightsFile = repository.getMemoryFile("project_highlights.md")
+
+                val prompt = """
+                    We are analyzing the chat conversation history of our active workstation thread to extract and update our Cognitive Long-Term Memories.
+                    
+                    Conversation History (Working context):
+                    $textLogs
+                    
+                    Existing User Preferences Markdown (`user_preferences.md`):
+                    ${userPrefFile?.content ?: "Empty"}
+                    
+                    Existing Project Highlights Markdown (`project_highlights.md`):
+                    ${projectHighlightsFile?.content ?: "Empty"}
+                    
+                    TASK:
+                    Analyze the conversational logs and extract:
+                    1. Direct user coding guidelines, preferred architectures, emphasis items, styling choices, or custom instructions mentioned. Integrate these into the [USER_PREFERENCES_MD] block. Do NOT delete pre-existing correct metrics!
+                    2. Ongoing projects, features implemented, current highlights, tools activated, or milestone details. Integrate these into the [PROJECT_HIGHLIGHTS_MD] block. Maintain pre-existing correct metrics!
+                    
+                    You must output your complete response in the precise, parseable layout shown below using '[SPLIT_FILE]' as a clear separator:
+                    
+                    [USER_PREFERENCES_MD]
+                    <Complete updated user_preferences.md markdown contents>
+                    [SPLIT_FILE]
+                    [PROJECT_HIGHLIGHTS_MD]
+                    <Complete updated project_highlights.md markdown contents>
+                """.trimIndent()
+
+                logGitConsole("Executing reflection model analysis on chat logs...")
+                val responseText = repository.getAiResponse(
+                    prompt = prompt,
+                    systemInstruction = "You are a high-fidelity long-term memory synthesizer. Return ONLY the requested SPLIT_FILE structure. Maintain markdown formats strictly.",
+                    sessionId = activeSessionId,
+                    modelProvider = modelProvider,
+                    deepseekApiKey = deepseekApiKey,
+                    deepseekBaseUrl = deepseekBaseUrl,
+                    deepseekModel = deepseekModel,
+                    temperature = 0.2f,
+                    maxTokens = 2048
+                )
+
+                if (responseText.contains("[SPLIT_FILE]")) {
+                    val parts = responseText.split("[SPLIT_FILE]")
+                    var updatedPrefs: String? = null
+                    var updatedProjs: String? = null
+                    
+                    for (part in parts) {
+                        if (part.contains("[USER_PREFERENCES_MD]")) {
+                            updatedPrefs = part.substringAfter("[USER_PREFERENCES_MD]").trim()
+                        }
+                        if (part.contains("[PROJECT_HIGHLIGHTS_MD]")) {
+                            updatedProjs = part.substringAfter("[PROJECT_HIGHLIGHTS_MD]").trim()
+                        }
+                    }
+
+                    if (updatedPrefs != null && updatedPrefs.isNotBlank()) {
+                        repository.saveMemoryFile("user_preferences.md", updatedPrefs)
+                        logGitConsole("Reflect: Updated 'user_preferences.md' with fresh emphases.")
+                    }
+                    if (updatedProjs != null && updatedProjs.isNotBlank()) {
+                        repository.saveMemoryFile("project_highlights.md", updatedProjs)
+                        logGitConsole("Reflect: Updated 'project_highlights.md' with latest milestones.")
+                    }
+                    generateShortTermSynopsis()
+                    logGitConsole("Reflective memory integration completed successfully!")
+                } else {
+                    logGitConsole("Could not parse reflection output. Expected split markers. Raw trace logged.")
+                }
+            } catch (e: Exception) {
+                logGitConsole("Memory Integration Fail: ${e.localizedMessage}")
+            } finally {
+                isReflectingMemory = false
+            }
         }
     }
 

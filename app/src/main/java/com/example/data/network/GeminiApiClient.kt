@@ -151,7 +151,7 @@ object GeminiApiClient {
         modelProvider: String = "Gemini",
         deepseekApiKey: String = "",
         deepseekBaseUrl: String = "https://api.deepseek.com/v1/",
-        deepseekModel: String = "deepseek-chat",
+        deepseekModel: String = "deepseek-v4-flash",
         temperature: Float = 0.4f,
         maxTokens: Int = 2048
     ): String {
