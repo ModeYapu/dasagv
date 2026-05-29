@@ -1,0 +1,8 @@
+{
+  "name": "AI Agent Workstation",
+  "description": "A high-fidelity mobile AI Agent Workstation demonstrating Kotlin Multiplatform architecture with Git and MCP operations",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
