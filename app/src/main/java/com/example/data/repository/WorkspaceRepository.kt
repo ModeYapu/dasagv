@@ -29,7 +29,13 @@ class WorkspaceRepository(
         return chatDao.getChatBubblesForSession(sessionId)
     }
 
+    suspend fun getChatBubblesForSessionList(sessionId: Long): List<ChatBubble> {
+        return chatDao.getChatBubblesForSessionList(sessionId)
+    }
+
     fun getAllSessions(): Flow<List<ChatSession>> = chatDao.getAllSessions()
+
+    suspend fun getAllSessionsList(): List<ChatSession> = chatDao.getAllSessionsList()
 
     suspend fun insertSession(session: ChatSession): Long = chatDao.insertSession(session)
 
@@ -45,6 +51,10 @@ class WorkspaceRepository(
 
     suspend fun insertChatBubble(bubble: ChatBubble): Long {
         return chatDao.insertChatBubble(bubble)
+    }
+
+    suspend fun deleteChatBubbleById(id: Long) {
+        chatDao.deleteChatBubbleById(id)
     }
 
     suspend fun clearChat() {

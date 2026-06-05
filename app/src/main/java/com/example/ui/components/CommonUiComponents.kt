@@ -9,6 +9,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -45,8 +46,8 @@ import com.example.data.db.GitCommit
 // --- Visual Color Palette for the Bento Grid Theme ---
 val TerminalBg = Color(0xFFF3F4F9)      // App background (slate light gray-blue)
 val TerminalCardBg = Color(0xFFFFFFFF)  // Base Bento Card background
-val PrimaryCyan = Color(0xFF6750A4)     // Main Bento accent purple
-val AccentTeal = Color(0xFF7F52FF)      // Vivid indigo/purple gradient start
+val PrimaryCyan = Color(0xFF0EA5E9)     // Main Bento accent tech cyan/blue
+val AccentTeal = Color(0xFF0D9488)      // Vivid tech teal accent
 val OrangeFlame = Color(0xFFE24462)     // Coral red gradient end
 val GraySystem = Color(0xFF64748B)      // Subtitles/info text
 val CodeKeyword = Color(0xFFBE185D)     // Pink syntax color for light code
@@ -61,7 +62,8 @@ fun TerminalHeader(
     activeTabName: String,
     isChinese: Boolean,
     onToggleLanguage: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onHeaderClick: (() -> Unit)? = null
 ) {
     Card(
         modifier = modifier
@@ -77,14 +79,20 @@ fun TerminalHeader(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = onHeaderClick != null) { onHeaderClick?.invoke() }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                ) {
                     // Modern gradient icon emblem representing Bento Grid "K"
                     Box(
                         modifier = Modifier
                             .size(38.dp)
                             .background(
                                 brush = androidx.compose.ui.graphics.Brush.linearGradient(
-                                    colors = listOf(Color(0xFF7F52FF), Color(0xFFE24462))
+                                    colors = listOf(Color(0xFF0EA5E9), Color(0xFF0D9488))
                                 ),
                                 shape = RoundedCornerShape(10.dp)
                             ),
@@ -99,21 +107,32 @@ fun TerminalHeader(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text(
-                            text = t(isChinese, "KMP Workstation", "KMP 智能工作站"),
-                            color = Color(0xFF0F172A),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = t(isChinese, "KMP Workstation", "KMP 智能工作站"),
+                                color = Color(0xFF0F172A),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (onHeaderClick != null) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "▾",
+                                    color = GraySystem,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                         Spacer(modifier = Modifier.height(2.dp))
                         Box(
                             modifier = Modifier
-                                .background(Color(0xFFEEF2FF), RoundedCornerShape(6.dp))
+                                .background(Color(0xFFE0F2FE), RoundedCornerShape(6.dp))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = t(isChinese, "DEEPSEEK ACTIVE", "DEEPSEEK 引擎已启用"),
-                                color = Color(0xFF4F46E5),
+                                color = Color(0xFF0284C7),
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace
@@ -126,30 +145,6 @@ fun TerminalHeader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Dynamic Language Toggle Button
-                    Row(
-                        modifier = Modifier
-                            .height(32.dp)
-                            .background(Color(0xFFEEF2FF), RoundedCornerShape(8.dp))
-                            .clickable { onToggleLanguage() }
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Info, 
-                            contentDescription = "Language",
-                            tint = Color(0xFF4F46E5),
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = if (isChinese) "English" else "中文版",
-                            color = Color(0xFF4F46E5),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
                     // Breathing status dot
                     Box(
                         modifier = Modifier
@@ -401,6 +396,7 @@ fun buildHighlightedCode(rawCode: String) = buildAnnotatedString {
 @Composable
 fun InteractiveGitTree(
     commits: List<GitCommit>,
+    isChinese: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (commits.isEmpty()) {
@@ -413,7 +409,7 @@ fun InteractiveGitTree(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No commits recorded in Room. Stage files and press Commit in the editor.",
+                    text = t(isChinese, "No commits recorded in Room. Stage files and press Commit in the editor.", "本地 SQLite (Room) 数据库未检测到任何提交历史记录。请暂存相应文件并在上方点按安全提交按钮。"),
                     color = GraySystem,
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,

@@ -12,8 +12,14 @@ interface ChatDao {
     @Query("SELECT * FROM chat_bubbles WHERE sessionId = :sessionId ORDER BY id ASC")
     fun getChatBubblesForSession(sessionId: Long): Flow<List<ChatBubble>>
 
+    @Query("SELECT * FROM chat_bubbles WHERE sessionId = :sessionId ORDER BY id ASC")
+    suspend fun getChatBubblesForSessionList(sessionId: Long): List<ChatBubble>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertChatBubble(bubble: ChatBubble): Long
+
+    @Query("DELETE FROM chat_bubbles WHERE id = :id")
+    suspend fun deleteChatBubbleById(id: Long)
 
     @Query("DELETE FROM chat_bubbles WHERE sessionId = :sessionId")
     suspend fun clearChatForSession(sessionId: Long)
@@ -24,6 +30,9 @@ interface ChatDao {
     // Sessions
     @Query("SELECT * FROM chat_sessions ORDER BY createdAt DESC")
     fun getAllSessions(): Flow<List<ChatSession>>
+
+    @Query("SELECT * FROM chat_sessions ORDER BY createdAt DESC")
+    suspend fun getAllSessionsList(): List<ChatSession>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSession(session: ChatSession): Long
