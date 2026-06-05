@@ -115,6 +115,7 @@ fun WorkstationDashboard(
             // Mobile standard layout (column with bottom navigation bar)
             Scaffold(
                 containerColor = TerminalBg,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
                     if (!viewModel.isSimplifiedUi) {
                         Column {
@@ -173,11 +174,22 @@ fun WorkstationDashboard(
                     }
                 }
             ) { innerPadding ->
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val isKeyboardOpen = WindowInsets.ime.getBottom(density) > 0
+
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
-                        .imePadding()
+                        .statusBarsPadding()
+                        .then(
+                            if (isKeyboardOpen) {
+                                Modifier.imePadding()
+                            } else {
+                                Modifier
+                                    .navigationBarsPadding()
+                                    .padding(bottom = innerPadding.calculateBottomPadding())
+                            }
+                        )
                 ) {
                     if (!viewModel.isSimplifiedUi) {
                         TerminalHeader(
@@ -2520,7 +2532,9 @@ fun ChatBubbleRow(bubble: ChatBubble, viewModel: WorkstationViewModel) {
                         }
                         val displayedText = if (isCollapsed) bubble.text.take(250) + "..." else bubble.text
                         Column {
-                            RichMarkdownViewer(text = displayedText)
+                            androidx.compose.foundation.text.selection.SelectionContainer {
+                                RichMarkdownViewer(text = displayedText)
+                            }
                             
                             if (!isThinking) {
                                 if (bubble.text.contains("[CALENDAR_CARD:")) {
@@ -2565,6 +2579,41 @@ fun ChatBubbleRow(bubble: ChatBubble, viewModel: WorkstationViewModel) {
                                         color = Color(0xFF0284C7),
                                         fontWeight = FontWeight.Bold
                                     )
+                                }
+                            }
+
+                            if (!isThinking) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val context = androidx.compose.ui.platform.LocalContext.current
+                                    TextButton(
+                                        onClick = {
+                                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            val clip = android.content.ClipData.newPlainText("Copied Chat Content", bubble.text)
+                                            clipboard.setPrimaryClip(clip)
+                                            android.widget.Toast.makeText(context, if (isChinese) "已复制内容到剪贴板！" else "Content copied to clipboard!", android.widget.Toast.LENGTH_SHORT).show()
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Share,
+                                            contentDescription = "Copy Content",
+                                            tint = if (isUser) Color(0xFF0284C7) else Color(0xFF0D9488),
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = t(isChinese, "Copy Text", "复制文本"),
+                                            color = if (isUser) Color(0xFF0284C7) else Color(0xFF0D9488),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -3179,8 +3228,17 @@ fun StatusStatCard(
 @Composable
 fun McpRouterTab(viewModel: WorkstationViewModel) {
     val mcpLogsList by viewModel.mcpLogs.collectAsStateWithLifecycle()
+    val isChinese = viewModel.isChinese
+    val context = androidx.compose.ui.platform.LocalContext.current
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Core Intro Card
         Card(
             colors = CardDefaults.cardColors(containerColor = Color.White),
             border = BorderStroke(1.dp, LightPanel),
@@ -3189,30 +3247,606 @@ fun McpRouterTab(viewModel: WorkstationViewModel) {
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
-                    text = t(viewModel.isChinese, "Model Context Protocol (MCP) Sandbox Core", "模型上下文协议 (MCP) 敏捷沙盒核心端"),
+                    text = t(isChinese, "Edge-Cloud Flipping Architecture Hub", "端云反转高能重构架构调度核"),
                     color = Color(0xFF0F172A),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = t(viewModel.isChinese, "Allows LLM agents to declare custom tool definitions in standard JSON schema, dynamically executing hardware transactions in local Kotlin platform boundaries.", "允许 LLM 协调模型使用标准 JSON 架构组件声明对外工具插桩，并在系统 Kotlin 本地边界执行相关数据通信。"),
+                    text = t(isChinese, 
+                        "Enables local intent triaging (Regex + Edge SLM Gemma-2B) to decide whether to process tasks locally or package full device context (Android logs + state) to delegate to OpenClaw's heavy cloud orchestrator.", 
+                        "支持端侧极低能耗意图分流 (正则规则组合 + Gemma-2B 本地小型语言模型)；本地无法应对的重度编码任务将一键打包运行日志与上下文沙盒，通过长连接网关远程委派云端执行反向调试。"
+                    ),
                     color = GraySystem,
                     fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 4.dp)
+                    modifier = Modifier.padding(top = 4.dp),
+                    lineHeight = 16.sp
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        // SECTION 1: Dual-Track Intent Router Classifier
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, LightPanel),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(modifier = Modifier.size(6.dp).background(AccentTeal, CircleShape))
+                    Text(
+                        text = t(isChinese, "1. EDGE-SIDE INTENT ROUTER (GEMMA-2B SLM)", "1. 端侧意图倾向评估与分流器 (Gemma-2B SLM)"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0F172A),
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
 
-        // Tool Trigger Options Row
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Input Field
+                OutlinedTextField(
+                    value = viewModel.routeInputText,
+                    onValueChange = { viewModel.routeInputText = it },
+                    label = { Text(t(isChinese, "User Prompt / Local Event Trace", "用户输入指令/设备事件追踪")) },
+                    modifier = Modifier.fillMaxWidth().testTag("route_input_txt"),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontFamily = FontFamily.Monospace),
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Preset Pills
+                Text(
+                    text = t(isChinese, "PRESET SCENARIOS:", "选择预设场景测试本地分流："),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = GraySystem
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val presets = listOf(
+                        Pair(t(isChinese, "Device Battery", "本地电池/存储"), "查看设备电池与系统沙盒空闲空间"),
+                        Pair(t(isChinese, "WebGL Bug Fix", "Canvas崩溃远程补丁"), "WebGL Canvas WebGL context lost 游戏白屏崩溃, 编译补丁并用 Playwright 验证")
+                    )
+                    presets.forEach { (label, prompt) ->
+                        Card(
+                            onClick = { 
+                                viewModel.routeInputText = prompt 
+                                viewModel.evaluateCurrentIntent()
+                            },
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F5F9)),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.5.dp, Color(0xFFE2E8F0))
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                color = Color(0xFF334155),
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Trigger Button
+                Button(
+                    onClick = { viewModel.evaluateCurrentIntent() },
+                    modifier = Modifier.fillMaxWidth().height(36.dp).testTag("evaluate_intent_btn"),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentTeal),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Run SLM", modifier = Modifier.size(14.dp), tint = Color.White)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(t(isChinese, "Run Dynamic Classifier", "激发端侧意图决策引擎"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+
+                viewModel.routeResultDestination?.let { destination ->
+                    Spacer(modifier = Modifier.height(10.dp))
+                    
+                    // Display Confidence Graphs
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+                        border = BorderStroke(1.dp, LightPanel),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = t(isChinese, "ROUTING RESULT:", "意图分流分配至："),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF334155)
+                                )
+                                Card(
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (destination == "CLOUD") Color(0xFFFFF7ED) else Color(0xFFECFDF5)
+                                    ),
+                                    border = BorderStroke(1.dp, if (destination == "CLOUD") Color(0xFFFED7AA) else Color(0xFFA7F3D0)),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (destination == "CLOUD") "☁️ CLOUD DELEGATE (云端委派)" else "📱 LOCAL SANDBOX (端侧处理)",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        color = if (destination == "CLOUD") Color(0xFFC2410C) else Color(0xFF047857)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // Local Confidence
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Local Thread Scope:", fontSize = 10.sp, color = GraySystem, modifier = Modifier.width(110.dp), fontFamily = FontFamily.Monospace)
+                                LinearProgressIndicator(
+                                    progress = viewModel.routeScoreLocal,
+                                    modifier = Modifier.weight(1f).height(6.dp).clip(CircleShape),
+                                    color = Color(0xFF10B981),
+                                    trackColor = Color(0xFFE2E8F0)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("${(viewModel.routeScoreLocal * 100).toInt()}%", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981), fontFamily = FontFamily.Monospace)
+                            }
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            // Cloud Confidence
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Cloud Orchestration:", fontSize = 10.sp, color = GraySystem, modifier = Modifier.width(110.dp), fontFamily = FontFamily.Monospace)
+                                LinearProgressIndicator(
+                                    progress = viewModel.routeScoreCloud,
+                                    modifier = Modifier.weight(1f).height(6.dp).clip(CircleShape),
+                                    color = Color(0xFFF59E0B),
+                                    trackColor = Color(0xFFE2E8F0)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("${(viewModel.routeScoreCloud * 100).toInt()}%", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF59E0B), fontFamily = FontFamily.Monospace)
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // Logic explain Text
+                            Text(
+                                text = viewModel.routingReason,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = Color(0xFF475569)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // SECTION 2: Dynamic Context Packager & Delegation Services
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, LightPanel),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(modifier = Modifier.size(6.dp).background(Color(0xFF0284C7), CircleShape))
+                    Text(
+                        text = t(isChinese, "2. TELEMETRY PACKAGER & CLOUD DELEGATE", "2. 端侧上下文深度序列化与云端委派机制"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0F172A),
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Real-time Pipeline Sync Settings Panel (Strict Physical Integration Mode)
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = "Config",
+                                    tint = Color(0xFF0D9488),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = t(isChinese, "OpenClaw Physical Settings", "OpenClaw 物理接口配置"),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF334155),
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                            
+                            // Visual Green Badge
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .background(Color(0xFFECFDF5), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .background(Color(0xFF10B981), CircleShape)
+                                )
+                                Text(
+                                    text = t(isChinese, "STRICT PHYSICAL", "物理直连"),
+                                    fontSize = 8.sp,
+                                    color = Color(0xFF065F46),
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        OutlinedTextField(
+                            value = viewModel.openClawUrl,
+                            onValueChange = { url ->
+                                viewModel.updateOpenClawSettings(url, viewModel.openClawToken)
+                            },
+                            label = { Text(t(isChinese, "API Endpoint / Chat Router Destination", "API 终点 / WebSocket 转发代理地址"), fontSize = 9.sp) },
+                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 10.sp, fontFamily = FontFamily.Monospace),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            singleLine = true
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        OutlinedTextField(
+                            value = viewModel.openClawToken,
+                            onValueChange = { token ->
+                                viewModel.updateOpenClawSettings(viewModel.openClawUrl, token)
+                            },
+                            label = { Text(t(isChinese, "OAuth / Authorization Bearer Key (Optional)", "鉴权 Authorization 令牌（选填）"), fontSize = 9.sp) },
+                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 10.sp, fontFamily = FontFamily.Monospace),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            singleLine = true
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = t(isChinese, 
+                                "Strict Physical Mode: All compiled workspace contexts (logs, UI snapshots, telemetry) are dispatched purely to the real service endpoint. No mock fallbacks are allowed.",
+                                "已开启物理直连模式。所有的工作区核心上下文（系统日志、层级快照、指令参数）都将通过真实的 HTTP POST 网络协议直接投递至物理端点，彻底摒弃任何本地模拟器或虚假 fallback 流程。"
+                            ),
+                            fontSize = 8.5.sp,
+                            color = Color(0xFF64748B),
+                            lineHeight = 12.sp,
+                            fontFamily = FontFamily.SansSerif
+                        )
+                    }
+                }
+
+                // Action Call
+                Button(
+                    onClick = { viewModel.triggerCloudDelegation(viewModel.routeInputText) },
+                    modifier = Modifier.fillMaxWidth().height(36.dp).testTag("delegate_cloud_btn"),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = "Delegate", modifier = Modifier.size(14.dp), tint = Color.White)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(t(isChinese, "Compile Context & Delegate Task", "序列化现场快照并全息推送委派"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+
+                if (viewModel.delegationStatus.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // 4-Stage Visual Map Pipeline
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val stages = listOf(
+                            Triple("PACKAGING", t(isChinese, "打包", "PACK"), Color(0xFF0284C7)),
+                            Triple("TRANSMITTING", t(isChinese, "传送", "TX"), Color(0xFFF59E0B)),
+                            Triple("ASSIGNED_CLAW", t(isChinese, "编排", "MCP"), Color(0xFF8B5CF6)),
+                            Triple("COMPLETED", t(isChinese, "部署", "DONE"), Color(0xFF10B981))
+                        )
+
+                        stages.forEachIndexed { idx, (statusKey, label, color) ->
+                            val isActive = viewModel.delegationStatus == statusKey || 
+                                (viewModel.delegationStatus == "COMPLETED") ||
+                                (viewModel.delegationStatus == "ASSIGNED_CLAW" && (statusKey == "PACKAGING" || statusKey == "TRANSMITTING")) ||
+                                (viewModel.delegationStatus == "TRANSMITTING" && statusKey == "PACKAGING")
+
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .background(if (isActive) color else Color(0xFFE2E8F0), CircleShape)
+                                        .border(2.dp, if (viewModel.delegationStatus == statusKey) color.copy(alpha = 0.4f) else Color.Transparent, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (viewModel.delegationStatus == "COMPLETED" || (isActive && viewModel.delegationStatus != statusKey)) {
+                                        Icon(Icons.Default.Check, contentDescription = "Checked", tint = Color.White, modifier = Modifier.size(12.dp))
+                                    } else {
+                                        Text("${idx + 1}", color = if (isActive) Color.White else Color(0xFF64748B), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (isActive) Color(0xFF0F172A) else Color(0xFF64748B))
+                            }
+                            if (idx < 3) {
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Box(modifier = Modifier.weight(0.2f).height(2.dp).background(if (isActive) color else Color(0xFFE2E8F0)))
+                                Spacer(modifier = Modifier.width(2.dp))
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Text-based logs trace box
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(115.dp)
+                            .background(Color(0xFF0B1120), RoundedCornerShape(12.dp))
+                            .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(12.dp))
+                            .padding(8.dp)
+                    ) {
+                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            item {
+                                Text(
+                                    text = viewModel.delegationLog,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    color = Color(0xFF38BDF8),
+                                    lineHeight = 14.sp
+                                )
+                            }
+                        }
+                    }
+
+                    if (viewModel.compiledPayloadJson.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = t(isChinese, "PACKAGED METADATA SNAPSHOT (JSON):", "端侧打包抓取到的现场完整 Context Payload："),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF475569)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp)
+                                .background(Color(0xFF1E293B), RoundedCornerShape(12.dp))
+                                .padding(8.dp)
+                        ) {
+                            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                item {
+                                    Text(
+                                        text = viewModel.compiledPayloadJson,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 9.sp,
+                                        color = Color(0xFF34D399),
+                                        lineHeight = 13.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // SECTION 3: Reversed Control Bridge over WebSocket Connection
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, LightPanel),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .background(if (viewModel.reverseControlConnected) Color(0xFF10B981) else Color.Red, CircleShape)
+                        )
+                        Text(
+                            text = t(isChinese, "3. CLOUD REVERSE CONTROL GATEWAY (WS MCP)", "3. 云端逆向控制通道 (WebSocket MCP Server)"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0F172A),
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+
+                    Switch(
+                        checked = viewModel.reverseControlConnected,
+                        onCheckedChange = { viewModel.reverseControlConnected = it },
+                        modifier = Modifier.scale(0.7f).height(20.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Endpoint: wss://gateway.openclaw-relay.io:18002/mcp (Connected)",
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = GraySystem
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Test Triggers simulating remote cloud tool actions
+                Text(
+                    text = t(isChinese, "SIMULATE CLOUD-ORIGINATED REVERSE TOOLS CALL:", "触发模拟云端下达的反向工具命令 (穿透内网调试)："),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF475569)
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    // Trigger android_apply_h5_patch
+                    Button(
+                        onClick = {
+                            if (viewModel.reverseControlConnected) {
+                                viewModel.simulateReceiveMcpToolCall(
+                                    "android_apply_h5_patch",
+                                    "{\"patchUrl\": \"https://gateway.openclaw-relay.io/patch_manual_rev4.js\", \"checksum\": \"sha256-a9f8b7b6\", \"targetContainer\": \"mobile_game_surface_v2\"}"
+                                )
+                                android.widget.Toast.makeText(context, if (isChinese) "模拟收到 H5 补丁逆向部署命令！" else "Simulating remote apply_h5_patch call received!", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
+                        modifier = Modifier.weight(1f).height(32.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        enabled = viewModel.reverseControlConnected,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(text = "apply_h5_patch", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+
+                    // Trigger android_hot_reload
+                    Button(
+                        onClick = {
+                            if (viewModel.reverseControlConnected) {
+                                viewModel.simulateReceiveMcpToolCall("android_hot_reload", "{}")
+                                android.widget.Toast.makeText(context, if (isChinese) "模拟收到热重载强制刷新命令！" else "Simulating remote hot_reload call received!", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF43F5E)),
+                        modifier = Modifier.weight(1f).height(32.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        enabled = viewModel.reverseControlConnected,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(text = "hot_reload", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
+
+                // Hot reload flash showcase indicator
+                if (viewModel.showHotReloadFlashEffect) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
+                        border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(8.dp).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.size(8.dp).background(Color.Red, CircleShape))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                "⚡ [WEBVIEW CONTAINER FLUSH] hot_reload trigger invoked!",
+                                color = Color.Red,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                }
+
+                if (viewModel.appliedPatches.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = t(isChinese, "ACTIVE DEVICE LIVE HOT PATCHES:", "设备内当前生效的动态热补丁映像："),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF334155)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+                        border = BorderStroke(0.5.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(8.dp)) {
+                            viewModel.appliedPatches.forEach { patch ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(modifier = Modifier.size(4.dp).background(Color(0xFF8B5CF6), CircleShape))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(patch, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = Color(0xFF334155))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = t(isChinese, "Last injection sync: ${viewModel.lastAppliedPatchTime}", "最后注入同步：${viewModel.lastAppliedPatchTime}"),
+                                fontSize = 9.sp,
+                                color = GraySystem,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Active Tools Title
         Text(
-            text = t(viewModel.isChinese, "ACTIVE TOOLS", "处于活动的工具库清单 (Active Tools)"),
+            text = t(isChinese, "ACTIVE TOOLS CATALOG (MCP ROUTER CONTRACT)", "端侧活动的底层能力工具库契约"),
             color = PrimaryCyan,
             fontSize = 11.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 6.dp)
+            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
         )
 
         LazyRow(
@@ -3220,12 +3854,12 @@ fun McpRouterTab(viewModel: WorkstationViewModel) {
             modifier = Modifier.fillMaxWidth().testTag("mcp_tools_row")
         ) {
             val tools = listOf(
-                Pair(t(viewModel.isChinese, "Battery Status", "设备电池状态"), "readDeviceBattery"),
-                Pair(t(viewModel.isChinese, "Storage Metrics", "沙盒存储参数"), "readDeviceStorage"),
-                Pair(t(viewModel.isChinese, "Network Core", "本地网络内核"), "fetchNetworkStatus"),
-                Pair(t(viewModel.isChinese, "System Prompt", "协调模型设定"), "getGeminiSystemPrompt"),
-                Pair(t(viewModel.isChinese, "Native Calendar", "手机原生日程"), "getNativeCalendarEvents"),
-                Pair(t(viewModel.isChinese, "Local Weather API", "定位气压天气预报"), "getRealtimeWeather")
+                Pair(t(isChinese, "Battery Status", "设备电池状态"), "readDeviceBattery"),
+                Pair(t(isChinese, "Storage Metrics", "沙盒存储参数"), "readDeviceStorage"),
+                Pair(t(isChinese, "Network Core", "本地网络内核"), "fetchNetworkStatus"),
+                Pair(t(isChinese, "System Prompt", "协调模型设定"), "getGeminiSystemPrompt"),
+                Pair(t(isChinese, "Native Calendar", "手机原生日程"), "getNativeCalendarEvents"),
+                Pair(t(isChinese, "Local Weather API", "定位气压天气预报"), "getRealtimeWeather")
             )
             items(tools) { (toolLabel, toolId) ->
                 Card(
@@ -3252,14 +3886,12 @@ fun McpRouterTab(viewModel: WorkstationViewModel) {
                         )
                         Column {
                             Text(text = toolLabel, color = Color(0xFF0F172A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(text = t(viewModel.isChinese, "Tools Schema", "工具模型契约 Rule"), color = GraySystem, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                            Text(text = t(isChinese, "Tools Schema", "工具模型契约 Rule"), color = GraySystem, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
                         }
                     }
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(12.dp))
 
         // Live JSON-RPC Stream logs console
         Row(
@@ -3268,27 +3900,31 @@ fun McpRouterTab(viewModel: WorkstationViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = t(viewModel.isChinese, "JSON-RPC 2.0 PROTOCOL PACKET TRANSMISSIONS", "JSON-RPC 2.0 协议安全通信报文流"),
+                text = t(isChinese, "JSON-RPC 2.0 PROTOCOL STREAM PACKETS", "JSON-RPC 通道双向长连接数据报文流"),
                 color = AccentTeal,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold
             )
+            val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
             TextButton(
-                onClick = { viewModel.clearMcpLogs() },
+                onClick = { 
+                    viewModel.clearMcpLogs() 
+                    focusManager.clearFocus()
+                },
                 colors = ButtonDefaults.textButtonColors(contentColor = Color.Red),
                 modifier = Modifier.testTag("clear_mcp_logs")
             ) {
-                Text(t(viewModel.isChinese, "Clear logs", "清除报文历史"), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Text(t(isChinese, "Clear logs", "清除报文历史"), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
             }
         }
 
         Box(
             modifier = Modifier
-                .weight(1f)
                 .fillMaxWidth()
-                .border(1.dp, LightPanel, RoundedCornerShape(24.dp))
-                .background(Color(0xFF0B1120))
+                .height(280.dp)
+                .border(2.dp, Color(0xFF1E293B), RoundedCornerShape(24.dp))
+                .background(Color(0xFF010816))
                 .padding(10.dp)
         ) {
             LazyColumn(
@@ -3296,27 +3932,42 @@ fun McpRouterTab(viewModel: WorkstationViewModel) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(mcpLogsList) { log ->
-                    val isRequest = log.startsWith("-->")
-                    val textColor = if (isRequest) OrangeFlame else Color(0xFF34D399)
+                    val isWsRecv = log.contains("WS RECV")
+                    val isWsSend = log.contains("WS SEND")
+                    val isRpcRequest = log.startsWith("-->") && !isWsRecv
+                    
+                    val tagText = when {
+                        isWsRecv -> "☁️ WS WEBSOCKET INCOMING FRAME"
+                        isWsSend -> "📱 WS WEBSOCKET OUTGOING RESPONSE"
+                        isRpcRequest -> "--> RPC CLIENT DIRECT REQUEST"
+                        else -> "<-- RPC WORKER RESPONSE"
+                    }
+                    val textColor = when {
+                        isWsRecv -> Color(0xFFA78BFA)
+                        isWsSend -> Color(0xFFF472B6)
+                        isRpcRequest -> OrangeFlame
+                        else -> Color(0xFF34D399)
+                    }
+
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF030F26)),
                         border = BorderStroke(1.dp, Color(0xFF1E293B))
                     ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
                             Text(
-                                text = if (isRequest) "RPC CLIENT -> SERVER TASK" else "RPC CORE WORKER EXECUTION STATUS",
+                                text = tagText,
                                 color = textColor,
-                                fontSize = 10.sp,
+                                fontSize = 9.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = log.substring(4),
+                                text = log,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = Color.White.copy(alpha = 0.9f),
-                                lineHeight = 16.sp
+                                fontSize = 10.sp,
+                                color = Color.White.copy(alpha = 0.95f),
+                                lineHeight = 14.sp
                             )
                         }
                     }

@@ -181,19 +181,38 @@ object GeminiApiClient {
             )
 
             val isPlanActive = systemInstruction?.contains("PLAN MODE IS ACTIVE") == true
-            return try {
-                val cleanUrl = if (deepseekBaseUrl.endsWith("/")) {
-                    "${deepseekBaseUrl}chat/completions"
-                } else {
-                    "${deepseekBaseUrl}/chat/completions"
+            var lastException: java.lang.Exception? = null
+            var responseText: String? = null
+            val maxRetries = 3
+            var retryDelay = 1000L
+
+            for (attempt in 1..maxRetries) {
+                try {
+                    val cleanUrl = if (deepseekBaseUrl.endsWith("/")) {
+                        "${deepseekBaseUrl}chat/completions"
+                    } else {
+                        "${deepseekBaseUrl}/chat/completions"
+                    }
+                    val authHeader = "Bearer $deepseekApiKey"
+                    val response = openAiService.generateChatCompletion(cleanUrl, authHeader, request)
+                    responseText = response.choices?.firstOrNull()?.message?.content
+                        ?: "Empty response from DeepSeek model."
+                    break
+                } catch (e: java.lang.Exception) {
+                    lastException = e
+                    e.printStackTrace()
+                    if (attempt < maxRetries) {
+                        kotlinx.coroutines.delay(retryDelay)
+                        retryDelay *= 2
+                    }
                 }
-                val authHeader = "Bearer $deepseekApiKey"
-                val response = openAiService.generateChatCompletion(cleanUrl, authHeader, request)
-                response.choices?.firstOrNull()?.message?.content
-                    ?: "Empty response from DeepSeek model."
-            } catch (e: java.lang.Exception) {
-                e.printStackTrace()
-                "DeepSeek API call failed: ${e.localizedMessage}\n\nFalling back to workspace simulator:\n\n" + runSimulation(prompt, isPlanActive)
+            }
+
+            if (responseText != null) {
+                return responseText!!
+            } else {
+                val errMsg = lastException?.localizedMessage ?: "Unknown network error"
+                return "DeepSeek API call failed after $maxRetries attempts: $errMsg\n\nFalling back to workspace simulator:\n\n" + runSimulation(prompt, isPlanActive)
             }
         }
 
